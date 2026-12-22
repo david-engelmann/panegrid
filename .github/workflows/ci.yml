@@ -59,9 +59,9 @@ jobs:
 
       - name: Build Python extension into venv
         run: |
-          uv venv .venv --python 3.12
+          uv venv .venv --clear --python 3.12
           uv pip install --python .venv/bin/python maturin pyarrow pytest
-          VIRTUAL_ENV="${PWD}/.venv" uv run --python .venv/bin/python maturin develop --manifest-path crates/panegrid-py/Cargo.toml
+          VIRTUAL_ENV="${PWD}/.venv" .venv/bin/maturin develop --manifest-path crates/panegrid-py/Cargo.toml
 
       - name: Run full verification gate
         run: ./scripts/verify_gate.sh
