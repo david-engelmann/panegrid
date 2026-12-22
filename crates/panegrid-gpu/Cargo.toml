@@ -1,0 +1,27 @@
+[package]
+name = "panegrid-gpu"
+description = "Portable WGSL compute cross-filter, spike-exact M4 decimation, L3 heatmap, DAG layout, and headless/WebGPU presentation engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+readme = "../../README.md"
+keywords = ["wgpu", "wgsl", "webgpu", "visualization", "m4"]
+categories = ["graphics", "visualization", "science"]
+
+[dependencies]
+bytemuck.workspace = true
+panegrid-core.workspace = true
+png.workspace = true
+pollster.workspace = true
+thiserror.workspace = true
+wgpu.workspace = true
+
+[dev-dependencies]
+panegrid-protocol.workspace = true
+
+[lints]
+workspace = true
