@@ -1,0 +1,52 @@
+[build-system]
+requires = ["maturin>=1.12,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "panegrid"
+version = "0.1.0"
+description = "120 FPS single-nanosecond Apache Arrow + portable WGSL visual query engine and <= 4 KiB algebraic agent viewport protocol"
+readme = "README.md"
+license = "Apache-2.0"
+authors = [{ name = "David Engelmann" }]
+requires-python = ">=3.12"
+keywords = ["arrow", "webgpu", "wgpu", "visualization", "mcp", "quant"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Financial and Insurance Industry",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Rust",
+    "Topic :: Scientific/Engineering :: Visualization",
+]
+dependencies = [
+    "pyarrow>=17.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+mcp = [
+    "mcp>=1.0.0",
+]
+
+[project.scripts]
+panegrid-mcp = "panegrid.mcp:main"
+
+[project.urls]
+Homepage = "https://david-engelmann.github.io/panegrid/"
+Repository = "https://github.com/david-engelmann/panegrid"
+Issues = "https://github.com/david-engelmann/panegrid/issues"
+
+[tool.maturin]
+manifest-path = "crates/panegrid-py/Cargo.toml"
+python-source = "python"
+module-name = "panegrid._native"
+features = ["extension-module"]
+strip = true

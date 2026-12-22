@@ -1,0 +1,25 @@
+[package]
+name = "panegrid-wasm"
+description = "WebAssembly bindings exposing panegrid Arrow IPC ingest, double-word algebra, M4 decimation, and PGVP <= 4 KiB protocol"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+readme = "../../README.md"
+keywords = ["wasm", "webgpu", "arrow", "visualization"]
+categories = ["wasm", "visualization"]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+panegrid-core.workspace = true
+panegrid-protocol.workspace = true
+serde_json.workspace = true
+wasm-bindgen.workspace = true
+
+[lints]
+workspace = true

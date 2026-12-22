@@ -1,0 +1,30 @@
+[package]
+name = "panegrid"
+description = "120 FPS single-nanosecond Arrow + portable WGSL visual query engine and <= 4 KiB algebraic agent viewport CLI/MCP/WebSocket server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+readme = "../../README.md"
+keywords = ["arrow", "webgpu", "mcp", "visualization", "quant"]
+categories = ["command-line-utilities", "visualization", "science"]
+
+[[bin]]
+name = "panegrid"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+futures-util.workspace = true
+panegrid-core.workspace = true
+panegrid-gpu.workspace = true
+panegrid-protocol.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
+
+[lints]
+workspace = true
