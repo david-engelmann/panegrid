@@ -1,0 +1,24 @@
+[package]
+name = "panegrid-protocol"
+description = "Bounded-entropy (<= 4 KiB) binary PGVP wire codec, JSON summary budgeter, and MCP JSON-RPC 2.0 viewport protocol for panegrid"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+readme = "../../README.md"
+keywords = ["mcp", "webgpu", "protocol", "visualization", "agent"]
+categories = ["encoding", "network-programming", "visualization"]
+
+[dependencies]
+crc32fast.workspace = true
+panegrid-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true
