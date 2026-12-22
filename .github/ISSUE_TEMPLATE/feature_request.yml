@@ -1,0 +1,19 @@
+name: Feature request
+description: Propose a new shader pass, schema contract, or surface adapter
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What visual query, precision, or agent viewport capability is missing?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Design
+      description: How does it align with CONTRACT.md (zero-JSON Arrow, DW precision, portable WGSL, <= 4 KiB summary)?
+    validations:
+      required: true

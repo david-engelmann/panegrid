@@ -1,0 +1,26 @@
+name: Bug report
+description: Report a rendering, precision, protocol, or FFI bug in panegrid
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: Clear description of the bug and which invariant (INV-01..INV-05) or package is affected.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction
+      description: Minimal command, Arrow schema, viewport bounds, or test snippet.
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      description: OS, GPU adapter/backend (Metal, Vulkan, WebGPU, Dawn), Rust/Python/Node versions.
+    validations:
+      required: true
