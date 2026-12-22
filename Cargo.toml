@@ -1,0 +1,52 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/panegrid-core",
+    "crates/panegrid-protocol",
+    "crates/panegrid-gpu",
+    "crates/panegrid-ffi",
+    "crates/panegrid-wasm",
+    "crates/panegrid-py",
+    "crates/panegrid-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+authors = ["David Engelmann"]
+repository = "https://github.com/david-engelmann/panegrid"
+homepage = "https://david-engelmann.github.io/panegrid/"
+rust-version = "1.88"
+
+[workspace.dependencies]
+panegrid-core = { version = "0.1.0", path = "crates/panegrid-core" }
+panegrid-protocol = { version = "0.1.0", path = "crates/panegrid-protocol" }
+panegrid-gpu = { version = "0.1.0", path = "crates/panegrid-gpu" }
+
+arrow-array = "60.2"
+arrow-buffer = "60.2"
+arrow-ipc = "60.2"
+arrow-schema = "60.2"
+bytemuck = { version = "1.25.2", features = ["derive"] }
+clap = { version = "4.6", features = ["derive"] }
+crc32fast = "1.4"
+futures-util = "0.3"
+png = "0.18"
+pollster = "1.0"
+pyo3 = "0.30.1"
+pyo3-arrow = "0.21.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+thiserror = "2.0"
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "net", "io-std", "io-util", "sync", "time"] }
+tokio-tungstenite = "0.29"
+wasm-bindgen = "0.2"
+wgpu = "30.0.2"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+all = "warn"
