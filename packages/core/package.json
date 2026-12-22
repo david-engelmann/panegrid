@@ -1,0 +1,28 @@
+{
+  "name": "@panegrid/core",
+  "version": "0.1.0",
+  "description": "Epoch-rebased double-word math, canonical cross-repo Arrow schema contracts, WGSL shaders, and <= 4 KiB PGVP codec for panegrid",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/david-engelmann/panegrid.git",
+    "directory": "packages/core"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  }
+}

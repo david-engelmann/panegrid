@@ -1,0 +1,38 @@
+{
+  "name": "@panegrid/react",
+  "version": "0.1.0",
+  "description": "React 19 Browser WebGPU canvas component with spike-exact M4 rendering and <= 4 KiB agent viewport summaries",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/david-engelmann/panegrid.git",
+    "directory": "packages/react"
+  },
+  "dependencies": {
+    "@panegrid/core": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": ">=19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.0",
+    "react": "^19.1.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  }
+}

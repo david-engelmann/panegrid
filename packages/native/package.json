@@ -1,0 +1,43 @@
+{
+  "name": "@panegrid/native",
+  "version": "0.1.0",
+  "description": "React Native 0.81+ Dawn (react-native-webgpu) + zero-copy C++ JSI / Skia Graphite bridge for panegrid",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "cpp",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/david-engelmann/panegrid.git",
+    "directory": "packages/native"
+  },
+  "dependencies": {
+    "@panegrid/core": "workspace:*"
+  },
+  "peerDependencies": {
+    "@shopify/react-native-skia": ">=2.14.0",
+    "react": ">=19.0.0",
+    "react-native": ">=0.81.0",
+    "react-native-webgpu": ">=0.5.17"
+  },
+  "peerDependenciesMeta": {
+    "@shopify/react-native-skia": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  }
+}
