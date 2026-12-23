@@ -38,6 +38,9 @@ if [ -f "Cargo.toml" ]; then
     cargo deny check licenses advisories sources
   fi
   cargo test --workspace
+  if command -v rustup >/dev/null 2>&1 && rustup target list --installed | grep -qx 'wasm32-unknown-unknown'; then
+    cargo check --target wasm32-unknown-unknown -p panegrid-wasm
+  fi
 fi
 
 if [ -f "lean/lakefile.toml" ] || [ -f "lean/lakefile.lean" ]; then
