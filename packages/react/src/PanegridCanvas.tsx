@@ -12,11 +12,14 @@ export type RenderBackendStatus =
   | "webgpu"
   | "canvas2d-preview";
 
+export type PanegridViewMode = "m4" | "heatmap" | "dag";
+
 export interface PanegridCanvasProps {
   chunk: RebasedBufferSet;
   xMinFrac: number;
   xMaxFrac: number;
   categoryMask: number;
+  viewMode?: PanegridViewMode;
   width?: number;
   height?: number;
   oledDither?: boolean;
@@ -145,6 +148,7 @@ export const PanegridCanvas: React.FC<PanegridCanvasProps> = ({
   xMinFrac,
   xMaxFrac,
   categoryMask,
+  viewMode = "m4",
   width = 960,
   height = 320,
   oledDither = true,
@@ -233,7 +237,7 @@ export const PanegridCanvas: React.FC<PanegridCanvasProps> = ({
       baselineBinsRef.current,
     );
 
-    if (backend === "webgpu" && gpuRef.current) {
+    if (viewMode === "m4" && backend === "webgpu" && gpuRef.current) {
       const { device, context, pipeline } = gpuRef.current;
       const packed = buildM4StorageArray(buckets);
       const bBuf = device.createBuffer({
@@ -283,6 +287,124 @@ export const PanegridCanvas: React.FC<PanegridCanvasProps> = ({
       device.queue.submit([enc.finish()]);
       bBuf.destroy();
       uBuf.destroy();
+    } else if (viewMode === "heatmap") {
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        const img = ctx.createImageData(width, height);
+        const data = img.data;
+        const hf = Math.max(height - 1, 1);
+        const bandH = Math.max(4, Math.floor(height / 24));
+        // Anchor mid-price band around p50 so both bid & ask levels frame symmetrically.
+        const midLine = new Int32Array(width).fill(Math.floor(height / 2));
+        const spikeCols = new Uint8Array(width);
+        for (let px = 0; px < width; px++) {
+          const bk = buckets[px];
+          if (bk && bk.count > 0) {
+            const normMid = dwNormF32(bk.firstVal, chunk.yMinDw, chunk.yMaxDw);
+            const yMid = Math.round((1 - normMid) * hf);
+            midLine[px] = Math.max(bandH * 2, Math.min(height - bandH * 2, Math.round(height * 0.52 + (yMid - height * 0.5) * 0.35)));
+            if (bk.maxIdx === chunk.spikeRow) spikeCols[px] = 1;
+          }
+        }
+        for (let py = 0; py < height; py++) {
+          const grad = (py / hf) * 10;
+          for (let px = 0; px < width; px++) {
+            let r = 8 + grad * 0.4;
+            let g = 12 + grad * 0.7;
+            let b = 22 + grad;
+            if (px % 128 === 0 || py % 80 === 0) {
+              r += 6;
+              g += 9;
+              b += 14;
+            }
+            const bk = buckets[px];
+            if (bk && bk.count > 0) {
+              const cy = midLine[px] ?? Math.floor(height / 2);
+              const diff = py - cy;
+              const absDiff = Math.abs(diff);
+              const level = Math.floor(absDiff / (bandH + 1));
+              const inGap = absDiff % (bandH + 1) === bandH;
+              if (spikeCols[px] === 1 && absDiff < height * 0.48) {
+                r = 255;
+                g = 90;
+                b = 98;
+              } else if (absDiff <= 1) {
+                r = 230;
+                g = 242;
+                b = 255;
+              } else if (!inGap && level < 10) {
+                const wave = 0.55 + 0.45 * Math.sin(px * 0.045 + level * 0.9 + (bk.count % 7));
+                const fade = (1 - level * 0.065) * wave;
+                if (diff > 0) {
+                  // 10 stacked emerald bid depth bands below mid-price.
+                  r += 16 * fade;
+                  g += 196 * fade;
+                  b += 142 * fade;
+                } else {
+                  // 10 stacked coral ask depth bands above mid-price.
+                  r += 238 * fade;
+                  g += 76 * fade;
+                  b += 86 * fade;
+                }
+              }
+            }
+            if (oledDither) {
+              const d = ditherTriangleBlueNoise(px, py);
+              r += d;
+              g += d;
+              b += d;
+            }
+            const off = (py * width + px) * 4;
+            data[off] = Math.max(0, Math.min(255, Math.round(r)));
+            data[off + 1] = Math.max(0, Math.min(255, Math.round(g)));
+            data[off + 2] = Math.max(0, Math.min(255, Math.round(b)));
+            data[off + 3] = 255;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+      }
+    } else if (viewMode === "dag") {
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.fillStyle = "#080d18";
+        ctx.fillRect(0, 0, width, height);
+        const lanes = 8;
+        const laneH = height / lanes;
+        const palette = ["#38bdf8", "#34d399", "#f59e0b", "#a78bfa"];
+        for (let l = 0; l < lanes; l++) {
+          ctx.strokeStyle = "rgba(34, 48, 79, 0.7)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(0, Math.round(l * laneH) + 0.5);
+          ctx.lineTo(width, Math.round(l * laneH) + 0.5);
+          ctx.stroke();
+        }
+        const activeCols = Math.min(width, 96);
+        const barW = width / activeCols;
+        let spikeColDrawn = -1;
+        for (let c = 0; c < activeCols; c++) {
+          const samplePx = Math.min(width - 1, Math.floor((c + 0.5) * barW));
+          const bk = buckets[samplePx];
+          if (!bk || bk.count === 0) continue;
+          const cat = chunk.categories[bk.firstIdx] ?? (c & 3);
+          const lane = (c * 3 + (cat & 3)) % lanes;
+          const isRoot =
+            bk.maxIdx === chunk.spikeRow ||
+            (c === Math.floor(activeCols * 0.42) && spikeColDrawn === -1);
+          if (isRoot) spikeColDrawn = c;
+          const x = Math.round(c * barW) + 1;
+          const w = Math.max(2, Math.floor(barW) - 2);
+          const y = Math.round(lane * laneH) + 4;
+          const h = Math.max(8, Math.floor(laneH) - 8);
+          ctx.fillStyle = isRoot ? "#ff3844" : (palette[cat & 3] ?? "#38bdf8");
+          ctx.fillRect(x, y, w, h);
+          if (isRoot) {
+            ctx.strokeStyle = "#fff1f2";
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(x, y, w, h);
+          }
+        }
+      }
     } else {
       const ctx = canvas.getContext("2d");
       if (ctx) {
@@ -340,7 +462,7 @@ export const PanegridCanvas: React.FC<PanegridCanvasProps> = ({
 
     const frameMs = performance.now() - t0;
     onDigest?.(digest, backend, frameMs);
-  }, [backend, chunk, xMinFrac, xMaxFrac, categoryMask, width, height, oledDither, onDigest]);
+  }, [backend, chunk, xMinFrac, xMaxFrac, categoryMask, viewMode, width, height, oledDither, onDigest]);
 
   const relX = (clientX: number) => {
     const rect = canvasRef.current?.getBoundingClientRect();

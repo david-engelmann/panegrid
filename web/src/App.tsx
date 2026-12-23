@@ -1,11 +1,12 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   type LiveViewportDigest,
   MAX_VIEWPORT_SUMMARY_BYTES,
   type SchemaTag,
+  computeNanosecondMicroscope,
   generateRebasedDemoChunk,
 } from "@panegrid/core";
-import { PanegridCanvas, type RenderBackendStatus } from "@panegrid/react";
+import { PanegridCanvas, type PanegridViewMode, type RenderBackendStatus } from "@panegrid/react";
 
 const SCHEMAS: Array<{ tag: SchemaTag; label: string; desc: string }> = [
   { tag: "chronicle.twin_path.v1", label: "chronicle.twin_path.v1", desc: "L3 mid-price + flash spike" },
@@ -14,18 +15,69 @@ const SCHEMAS: Array<{ tag: SchemaTag; label: string; desc: string }> = [
   { tag: "backsplice.causal_dag.v1", label: "backsplice.causal_dag.v1", desc: "Cross-FFI rr ticks" },
 ];
 
+const VIEW_MODES: Array<{ mode: PanegridViewMode; label: string }> = [
+  { mode: "m4", label: "M4 Envelope" },
+  { mode: "heatmap", label: "L3 Heatmap" },
+  { mode: "dag", label: "Causal DAG" },
+];
+
+const toHex8 = (v: number) => `0x${(v >>> 0).toString(16).padStart(8, "0")}`;
+
 export const App: React.FC = () => {
   const [schema, setSchema] = useState<SchemaTag>("chronicle.twin_path.v1");
+  const [viewMode, setViewMode] = useState<PanegridViewMode>("m4");
   const [rowCount, setRowCount] = useState<number>(65_536);
   const [xMinFrac, setXMinFrac] = useState<number>(0);
   const [xMaxFrac, setXMaxFrac] = useState<number>(1);
   const [categoryMask, setCategoryMask] = useState<number>(0xffffffff);
   const [oledDither, setOledDither] = useState<boolean>(true);
+  const [showMicroscope, setShowMicroscope] = useState<boolean>(true);
+  const [copied, setCopied] = useState<boolean>(false);
   const [digest, setDigest] = useState<LiveViewportDigest | null>(null);
-  const [backend, setBackend] = useState<RenderBackendStatus>("initializing");
+  const [backend, setBackend] = useState<RenderBackendStatus>("canvas2d-preview");
   const [frameMs, setFrameMs] = useState<number>(0);
 
   const chunk = useMemo(() => generateRebasedDemoChunk(schema, rowCount, 42), [schema, rowCount]);
+  const microscope = useMemo(() => computeNanosecondMicroscope(), []);
+  const uniqueF32Count = useMemo(
+    () => new Set(microscope.map((s) => s.f32CollapsedNs)).size,
+    [microscope],
+  );
+  const uniqueDwCount = useMemo(
+    () => new Set(microscope.map((s) => s.exactCol)).size,
+    [microscope],
+  );
+
+  const selectSchema = useCallback((tag: SchemaTag) => {
+    setSchema(tag);
+    setViewMode(tag === "backsplice.causal_dag.v1" ? "dag" : "m4");
+    setXMinFrac(0);
+    setXMaxFrac(1);
+    setCategoryMask(0xffffffff);
+  }, []);
+
+  const resetBrush = useCallback(() => {
+    setXMinFrac(0);
+    setXMaxFrac(1);
+    setCategoryMask(0xffffffff);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "1" || e.key === "2" || e.key === "3" || e.key === "4") {
+        const entry = SCHEMAS[Number(e.key) - 1];
+        if (entry) selectSchema(entry.tag);
+      } else if (e.key.toLowerCase() === "r") {
+        resetBrush();
+      } else if (e.key.toLowerCase() === "m") {
+        setShowMicroscope((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectSchema, resetBrush]);
 
   const handleDigest = useCallback(
     (d: LiveViewportDigest, status: RenderBackendStatus, ms: number) => {
@@ -40,8 +92,36 @@ export const App: React.FC = () => {
     setCategoryMask((prev) => prev ^ (1 << idx));
   };
 
+  const handleCopyJson = async () => {
+    if (!digest) return;
+    try {
+      await navigator.clipboard.writeText(digest.payloadJson);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch {
+      // Clipboard API may be unavailable in restricted contexts.
+    }
+  };
+
+  const handleDownloadJson = () => {
+    if (!digest) return;
+    const blob = new Blob([digest.payloadJson], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `panegrid-${digest.schema}-summary.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const budgetPct = digest ? Math.min(100, (digest.jsonBytes / MAX_VIEWPORT_SUMMARY_BYTES) * 100) : 0;
   const maxBin = digest ? Math.max(1, ...digest.histBins) : 1;
+  const modeTitle =
+    viewMode === "heatmap"
+      ? "2D L3 Liquidity Depth Heatmap"
+      : viewMode === "dag"
+        ? "Causal DAG / Flamechart (Divergence Root Highlighted)"
+        : "Spike-Exact M4 Envelope";
 
   return (
     <div className="app">
@@ -60,9 +140,7 @@ export const App: React.FC = () => {
           <span className={`badge ${backend === "webgpu" ? "ok" : "warn"}`}>
             {backend === "webgpu"
               ? "WebGPU Active"
-              : backend === "canvas2d-preview"
-                ? "Canvas2D Preview (No WebGPU Adapter)"
-                : "Initializing GPU"}
+              : "Canvas2D Preview (No WebGPU Adapter)"}
           </span>
           <span className="badge ok">
             {digest ? `${digest.jsonBytes} / 4096 B` : "... / 4096 B"}
@@ -71,17 +149,12 @@ export const App: React.FC = () => {
       </header>
 
       <section className="controls">
-        {SCHEMAS.map((s) => (
+        {SCHEMAS.map((s, idx) => (
           <button
             key={s.tag}
             className={`btn ${schema === s.tag ? "active" : ""}`}
-            onClick={() => {
-              setSchema(s.tag);
-              setXMinFrac(0);
-              setXMaxFrac(1);
-              setCategoryMask(0xffffffff);
-            }}
-            title={s.desc}
+            onClick={() => selectSchema(s.tag)}
+            title={`${s.desc} (shortcut: ${idx + 1})`}
           >
             {s.label}
           </button>
@@ -92,23 +165,38 @@ export const App: React.FC = () => {
         >
           Rows: {rowCount.toLocaleString()}
         </button>
-        <button className={`btn ${oledDither ? "active" : ""}`} onClick={() => setOledDither((v) => !v)}>
+        <button
+          className={`btn ${oledDither ? "active" : ""}`}
+          onClick={() => setOledDither((v) => !v)}
+        >
           OLED Blue-Noise Dither: {oledDither ? "ON" : "OFF"}
         </button>
         <button
-          className="btn"
-          onClick={() => {
-            setXMinFrac(0);
-            setXMaxFrac(1);
-            setCategoryMask(0xffffffff);
-          }}
+          className={`btn ${showMicroscope ? "active" : ""}`}
+          onClick={() => setShowMicroscope((v) => !v)}
+          title="Shortcut: M"
         >
+          1-ns Microscope: {showMicroscope ? "ON" : "OFF"}
+        </button>
+        <button className="btn" onClick={resetBrush} title="Shortcut: R">
           Reset Brush
         </button>
       </section>
 
       <div className="controls">
-        <span style={{ fontSize: "0.78rem", color: "var(--muted)" }}>Cross-filter categories:</span>
+        <span className="ctrl-label">View mode:</span>
+        {VIEW_MODES.map((vm) => (
+          <button
+            key={vm.mode}
+            className={`btn ${viewMode === vm.mode ? "active" : ""}`}
+            onClick={() => setViewMode(vm.mode)}
+          >
+            {vm.label}
+          </button>
+        ))}
+        <span className="ctrl-label" style={{ marginLeft: 10 }}>
+          Cross-filter categories:
+        </span>
         {chunk.categoryLabels.map((lbl, idx) => {
           const enabled = ((categoryMask >>> idx) & 1) !== 0;
           return (
@@ -121,8 +209,8 @@ export const App: React.FC = () => {
             </button>
           );
         })}
-        <span style={{ marginLeft: "auto", fontSize: "0.76rem", color: "var(--muted)" }}>
-          Drag horizontally on the chart to brush-zoom
+        <span className="shortcuts-hint">
+          Drag chart to brush-zoom | Keys: 1-4 schema, M microscope, R reset
         </span>
       </div>
 
@@ -130,9 +218,9 @@ export const App: React.FC = () => {
         <section className="card">
           <div className="card-header">
             <h2 className="card-title">
-              Spike-Exact M4 Envelope ({chunk.xLabel} vs {chunk.yLabel})
+              {modeTitle} ({chunk.xLabel} vs {chunk.yLabel})
             </h2>
-            <span style={{ fontSize: "0.76rem", color: "var(--muted)", fontFamily: "ui-monospace, monospace" }}>
+            <span className="mono-meta">
               frame: {frameMs.toFixed(2)} ms | spike row #{chunk.spikeRow}
             </span>
           </div>
@@ -142,6 +230,7 @@ export const App: React.FC = () => {
             xMinFrac={xMinFrac}
             xMaxFrac={xMaxFrac}
             categoryMask={categoryMask}
+            viewMode={viewMode}
             width={920}
             height={330}
             oledDither={oledDither}
@@ -195,7 +284,7 @@ export const App: React.FC = () => {
         <aside className="card">
           <div className="card-header">
             <h2 className="card-title">Agent Viewport Summary (&le; 4 KiB)</h2>
-            <span style={{ fontSize: "0.76rem", color: "var(--ok)", fontFamily: "ui-monospace, monospace" }}>
+            <span className="mono-ok">
               {digest ? `${budgetPct.toFixed(1)}% budget` : "-"}
             </span>
           </div>
@@ -203,7 +292,16 @@ export const App: React.FC = () => {
             <div className="budget-fill" style={{ width: `${budgetPct}%` }} />
           </div>
 
-          <h3 className="card-title" style={{ marginTop: 14 }}>
+          <div className="summary-actions">
+            <button className="btn btn-sm" onClick={() => void handleCopyJson()} disabled={!digest}>
+              {copied ? "Copied!" : "Copy <= 4 KiB JSON"}
+            </button>
+            <button className="btn btn-sm" onClick={handleDownloadJson} disabled={!digest}>
+              Download JSON
+            </button>
+          </div>
+
+          <h3 className="card-title" style={{ marginTop: 12 }}>
             Top M4 Outlier Witnesses
           </h3>
           <ul className="witness-list">
@@ -227,6 +325,80 @@ export const App: React.FC = () => {
           </pre>
         </aside>
       </main>
+
+      {showMicroscope && (
+        <section className="card microscope-card">
+          <div className="card-header">
+            <h2 className="card-title">1-ns Microscope (24h Past 2026-12-22 Epoch)</h2>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <span className="badge warn">
+                f32 collapsed: {uniqueF32Count} unique bucket
+              </span>
+              <span className="badge ok">
+                panegrid vec2&lt;u32&gt;: {uniqueDwCount} / {microscope.length} unique nanosecond columns
+              </span>
+            </div>
+          </div>
+
+          <div className="micro-grid">
+            <div>
+              <div className="micro-lane-label">Naive IEEE-754 f32 (24-bit significand)</div>
+              <div className="micro-strip">
+                {microscope.map((s) => (
+                  <div
+                    key={`f32-${s.offsetNs}`}
+                    className="micro-cell micro-collapsed"
+                    title={`+${s.offsetNs} ns -> f32 ${s.f32CollapsedNs}`}
+                  >
+                    0
+                  </div>
+                ))}
+              </div>
+              <div className="micro-lane-label" style={{ marginTop: 10 }}>
+                panegrid epoch-rebased (hi_i32, lo_u32)
+              </div>
+              <div className="micro-strip">
+                {microscope.map((s) => (
+                  <div
+                    key={`dw-${s.offsetNs}`}
+                    className="micro-cell micro-exact"
+                    title={`+${s.offsetNs} ns -> col ${s.exactCol} (${toHex8(s.hiI32)}, ${toHex8(s.loU32)})`}
+                  >
+                    {s.exactCol}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="micro-table-wrap">
+              <table className="micro-table">
+                <thead>
+                  <tr>
+                    <th>Offset</th>
+                    <th>Exact Timestamp (ns)</th>
+                    <th>hi_i32</th>
+                    <th>lo_u32</th>
+                    <th>Col</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[microscope[0], microscope[1], microscope[2], microscope[19]]
+                    .filter((s): s is NonNullable<typeof s> => s !== undefined)
+                    .map((s) => (
+                      <tr key={s.offsetNs}>
+                        <td>+{s.offsetNs} ns</td>
+                        <td>{s.exactAbsNs.toString()}</td>
+                        <td>{toHex8(s.hiI32)}</td>
+                        <td>{toHex8(s.loU32)}</td>
+                        <td className="mono-ok">{s.exactCol}</td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      )}
 
       <footer className="footer-note">
         <span>Apache-2.0 | Built with Rust, portable WGSL (wgpu 30.0), Apache Arrow 60.2, React 19</span>

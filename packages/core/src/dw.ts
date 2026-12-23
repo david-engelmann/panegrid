@@ -100,3 +100,40 @@ export function ditherTriangleBlueNoise(px: number, py: number): number {
   const ign = (x: number, y: number) => fract(52.9829189 * fract(0.06711056 * x + 0.00583715 * y));
   return ign(px, py) - ign(px + 5.588238, py + 11.176476);
 }
+
+export interface NanosecondMicroscopeSample {
+  readonly offsetNs: number;
+  readonly exactAbsNs: bigint;
+  readonly f32CollapsedNs: number;
+  readonly hiI32: number;
+  readonly loU32: number;
+  readonly exactCol: number;
+}
+
+/**
+ * Generates 20 consecutive 1-nanosecond timestamps 24 hours past `originNs`,
+ * contrasting IEEE-754 `f32` collapse against exact epoch-rebased `(hi_i32, lo_u32)` projection.
+ */
+export function computeNanosecondMicroscope(
+  originNs: bigint = 1_797_945_600_000_000_000n,
+): NanosecondMicroscopeSample[] {
+  const count = 20;
+  const base = originNs + 86_400_000_000_000n;
+  const viewMin = dwFromAbs(base, originNs);
+  const viewMax = dwFromAbs(base + BigInt(count), originNs);
+  const samples: NanosecondMicroscopeSample[] = [];
+  for (let i = 0; i < count; i++) {
+    const exactAbsNs = base + BigInt(i);
+    const dw = dwFromAbs(exactAbsNs, originNs);
+    const col = dwPixelCol(dw, viewMin, viewMax, count) ?? 0;
+    samples.push({
+      offsetNs: i,
+      exactAbsNs,
+      f32CollapsedNs: Math.fround(Number(exactAbsNs)),
+      hiI32: dw.hi | 0,
+      loU32: dw.lo >>> 0,
+      exactCol: col,
+    });
+  }
+  return samples;
+}

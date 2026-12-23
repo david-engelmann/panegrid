@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   MAX_VIEWPORT_SUMMARY_BYTES,
   computeM4AndDigest,
+  computeNanosecondMicroscope,
   crc32,
   decodePgvpBinary,
   ditherTriangleBlueNoise,
@@ -50,5 +51,15 @@ describe("@panegrid/core double-word precision", () => {
   it("verifies CRC32 and rejects oversized PGVP frames", () => {
     expect(crc32(new TextEncoder().encode("123456789"))).toBe(0xcbf43926);
     expect(() => decodePgvpBinary(new Uint8Array(MAX_VIEWPORT_SUMMARY_BYTES + 1))).toThrow();
+  });
+
+  it("proves 1-ns microscope collapses f32 while preserving 20 unique DW columns", () => {
+    const samples = computeNanosecondMicroscope();
+    expect(samples).toHaveLength(20);
+    const uniqueF32 = new Set(samples.map((s) => s.f32CollapsedNs));
+    const uniqueCols = new Set(samples.map((s) => s.exactCol));
+    expect(uniqueF32.size).toBe(1);
+    expect(uniqueCols.size).toBe(20);
+    expect(samples.map((s) => s.exactCol)).toEqual(Array.from({ length: 20 }, (_, i) => i));
   });
 });
