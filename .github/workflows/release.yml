@@ -24,7 +24,7 @@ jobs:
             archive: panegrid-aarch64-apple-darwin.tar.gz
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -49,7 +49,14 @@ jobs:
           args: --release --out dist/wheels --manifest-path crates/panegrid-py/Cargo.toml
           target: ${{ matrix.target }}
 
-      - uses: actions/upload-artifact@v4
+      - name: Build Python sdist
+        if: runner.os == 'Linux'
+        uses: PyO3/maturin-action@v1
+        with:
+          command: sdist
+          args: --out dist/wheels --manifest-path crates/panegrid-py/Cargo.toml
+
+      - uses: actions/upload-artifact@v7
         with:
           name: release-${{ matrix.target }}
           path: dist/
@@ -58,7 +65,7 @@ jobs:
     needs: build-artifacts
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: artifacts
           merge-multiple: true
@@ -70,12 +77,12 @@ jobs:
           gh release create "${GITHUB_REF_NAME}" \
             --verify-tag \
             --generate-notes \
-            artifacts/*.tar.gz artifacts/wheels/*.whl || \
+            artifacts/*.tar.gz artifacts/wheels/* || \
           gh release upload "${GITHUB_REF_NAME}" \
             --clobber \
-            artifacts/*.tar.gz artifacts/wheels/*.whl
+            artifacts/*.tar.gz artifacts/wheels/*
 
-  # Trusted publishing jobs run once PyPI / crates.io / npm OIDC settings are configured.
+  # Trusted publishing jobs run once PyPI / crates.io / npm settings are configured.
   publish-pypi:
     needs: build-artifacts
     if: vars.ENABLE_PYPI_PUBLISH == 'true'
@@ -84,13 +91,45 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: release-x86_64-unknown-linux-gnu
-          path: artifacts
+          path: artifacts/linux
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-aarch64-apple-darwin
+          path: artifacts/macos
+      - name: Collect wheels and sdist
+        run: |
+          mkdir -p artifacts/dist
+          cp artifacts/linux/wheels/* artifacts/dist/
+          cp artifacts/macos/wheels/* artifacts/dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
         with:
-          packages-dir: artifacts/wheels
+          packages-dir: artifacts/dist
+
+  publish-crates:
+    needs: github-release
+    if: vars.ENABLE_CRATES_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    environment: crates-io
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Publish workspace crates in dependency order
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          cargo publish -p panegrid-core
+          sleep 25
+          cargo publish -p panegrid-protocol
+          sleep 25
+          cargo publish -p panegrid-gpu
+          sleep 25
+          cargo publish -p panegrid-ffi
+          sleep 25
+          cargo publish -p panegrid
 
   publish-npm:
     needs: github-release
@@ -100,9 +139,9 @@ jobs:
       id-token: write
       contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           registry-url: "https://registry.npmjs.org"

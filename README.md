@@ -1,8 +1,10 @@
 # panegrid
 
 [![CI](https://github.com/david-engelmann/panegrid/actions/workflows/ci.yml/badge.svg)](https://github.com/david-engelmann/panegrid/actions/workflows/ci.yml)
+[![Demo](https://img.shields.io/badge/demo-GitHub%20Pages-0ea5e9.svg)](https://david-engelmann.github.io/panegrid/)
+[![Release](https://img.shields.io/github/v/release/david-engelmann/panegrid)](https://github.com/david-engelmann/panegrid/releases/tag/v0.1.0)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.1.0-emerald.svg)](CHANGELOG.md)
+[![Rust](https://img.shields.io/badge/rust-edition%202024-orange.svg)](Cargo.toml)
 
 **120 FPS single-nanosecond Apache Arrow + portable WGSL visual query engine and bounded-entropy (&le; 4 KiB) human-agent shared viewport protocol.**
 
@@ -71,6 +73,39 @@ Start the interactive web demo locally (or visit the [GitHub Pages demo](https:/
 pnpm install
 pnpm -r build
 pnpm --dir web dev
+```
+
+### MCP Client Configuration
+
+Expose bounded `&le; 4 KiB` algebraic viewport summaries to any MCP-compatible agent via stdio (`panegrid mcp` or Python `panegrid-mcp`):
+
+```json
+{
+  "mcpServers": {
+    "panegrid": {
+      "command": "panegrid",
+      "args": ["mcp", "--input", "/path/to/stream.arrow"]
+    }
+  }
+}
+```
+
+### React Native Dawn (`@panegrid/native`)
+
+Built strictly on `react-native-webgpu >= 0.5.17` (React Native `>= 0.81.0`, never deprecated `react-native-wgpu`):
+
+```ts
+import { AppState } from "react-native";
+import { DawnFrameScheduler, DEFAULT_NATIVE_SURFACE_CONFIG } from "@panegrid/native";
+
+const scheduler = new DawnFrameScheduler(device, context, {
+  ...DEFAULT_NATIVE_SURFACE_CONFIG,
+  format: "rgba16float",
+  oledBlueNoiseDither: true,
+});
+scheduler.configure();
+AppState.addEventListener("change", (next) => scheduler.setAppState(next));
+scheduler.submitFrame(); // skips when backgrounded; calls context.present() explicitly
 ```
 
 ## Benchmarks (Measured on Real Hardware)
