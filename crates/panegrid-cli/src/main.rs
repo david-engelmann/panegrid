@@ -82,6 +82,8 @@ enum Commands {
     },
     /// Run a reproducible GPU benchmark across 10M points and report measured latency.
     Bench {
+        #[arg(long, default_value = "generic.ts.v1")]
+        schema: String,
         #[arg(long, default_value_t = 10_000_000)]
         rows: usize,
         #[arg(long, default_value_t = 1280)]
@@ -301,48 +303,53 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         Commands::Bench {
+            schema,
             rows,
             width,
             height,
             iters,
         } => {
-            let origin_ns = 1_797_945_600_000_000_000i64;
-            let y_origin = 100_000_000_000i64;
-            let spike_idx = rows / 3;
-            let mut x_dw = Vec::with_capacity(rows);
-            let mut y_dw = Vec::with_capacity(rows);
-            let mut category = Vec::with_capacity(rows);
-            for i in 0..rows {
-                x_dw.push(DwU32::from_delta_i64((i as i64) * 100));
-                let delta = if i == spike_idx {
-                    150_000_000_000i64
-                } else {
-                    50_000_000_000i64 + (((i * 37) % 10_000) as i64) * 1_000_000
-                };
-                y_dw.push(DwU32::from_delta_i64(delta));
-                category.push((i & 3) as u32);
-            }
-            let chunk = RebasedChunk {
-                meta: panegrid_core::ChunkMetadata {
-                    schema: panegrid_core::SchemaKind::GenericTsV1,
-                    row_count: rows as u32,
-                    x_origin_i64: origin_ns,
-                    y_origin_i64: y_origin,
-                    x_min_i64: origin_ns,
-                    x_max_i64: origin_ns + ((rows - 1) as i64) * 100,
-                    y_min_i64: y_origin + 50_000_000_000,
-                    y_max_i64: y_origin + 150_000_000_000,
-                    y_scale_i64: 1_000_000_000,
-                    x_label: "ts_ns".into(),
-                    y_label: "mid_px_1e9".into(),
-                    x_sorted: true,
-                    category_count: 4,
-                },
-                x_dw,
-                y_dw,
-                category,
-                flags: vec![0u32; rows],
-                columns: Default::default(),
+            let chunk = if schema == "generic.ts.v1" {
+                let origin_ns = 1_797_945_600_000_000_000i64;
+                let y_origin = 100_000_000_000i64;
+                let spike_idx = rows / 3;
+                let mut x_dw = Vec::with_capacity(rows);
+                let mut y_dw = Vec::with_capacity(rows);
+                let mut category = Vec::with_capacity(rows);
+                for i in 0..rows {
+                    x_dw.push(DwU32::from_delta_i64((i as i64) * 100));
+                    let delta = if i == spike_idx {
+                        150_000_000_000i64
+                    } else {
+                        50_000_000_000i64 + (((i * 37) % 10_000) as i64) * 1_000_000
+                    };
+                    y_dw.push(DwU32::from_delta_i64(delta));
+                    category.push((i & 3) as u32);
+                }
+                RebasedChunk {
+                    meta: panegrid_core::ChunkMetadata {
+                        schema: panegrid_core::SchemaKind::GenericTsV1,
+                        row_count: rows as u32,
+                        x_origin_i64: origin_ns,
+                        y_origin_i64: y_origin,
+                        x_min_i64: origin_ns,
+                        x_max_i64: origin_ns + ((rows - 1) as i64) * 100,
+                        y_min_i64: y_origin + 50_000_000_000,
+                        y_max_i64: y_origin + 150_000_000_000,
+                        y_scale_i64: 1_000_000_000,
+                        x_label: "ts_ns".into(),
+                        y_label: "mid_px_1e9".into(),
+                        x_sorted: true,
+                        category_count: 4,
+                    },
+                    x_dw,
+                    y_dw,
+                    category,
+                    flags: vec![0u32; rows],
+                    columns: Default::default(),
+                }
+            } else {
+                load_or_generate(None, &schema, rows)?
             };
             let engine = GpuEngine::new_headless()?;
             let resident = engine.upload_chunk(&chunk);
@@ -364,6 +371,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut gpus = Vec::with_capacity(iters);
             let mut last_buf = None;
             let mut last_buckets = Vec::new();
+            let mut last_visible = 0u32;
             for _ in 0..iters {
                 let (b, buf, report) = engine.run_cross_filter_and_m4(
                     &resident,
@@ -378,6 +386,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if let Some(g) = report.gpu_compute_ms {
                     gpus.push(g);
                 }
+                last_visible = report.visible_count;
                 last_buf = Some(buf);
                 last_buckets = b;
             }
@@ -389,6 +398,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 Some(gpus[gpus.len() / 2])
             };
+
+            let t_hist = std::time::Instant::now();
+            let _gpu_hist = engine.run_gpu_histogram(&resident, ymin, ymax)?;
+            let gpu_hist_wall_ms = t_hist.elapsed().as_secs_f64() * 1000.0;
+
+            let t_quant = std::time::Instant::now();
+            let _gpu_q = engine.run_gpu_exact_quantiles(&resident, last_visible)?;
+            let gpu_quantile_wall_ms = t_quant.elapsed().as_secs_f64() * 1000.0;
 
             let mut surface = HeadlessTextureSurface::new(
                 engine.device.clone(),
@@ -406,15 +423,58 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let ref_rgba = render_m4_cpu_reference(&last_buckets, width, height, ymin, ymax, true);
             let ssim = compute_ssim_rgba8(&rgba, &ref_rgba, width, height);
 
+            // Verify <= 4096 B PGVP summary budget on this schema & viewport.
+            let mut summary_json_bytes = 0usize;
+            let mut summary_pgvp_binary_bytes = 0usize;
+            if rows <= 1_000_000 {
+                let baseline = compute_baseline_histogram(&chunk);
+                let mask = compute_cross_filter(&chunk, xmin, xmax, None, None, u32::MAX);
+                let m4 = compute_m4_oracle(&chunk, &mask, xmin, xmax, width);
+                let metrics = compute_viewport_metrics(
+                    &chunk,
+                    &mask,
+                    &m4,
+                    &baseline,
+                    xmin,
+                    xmax,
+                    None,
+                    None,
+                    u32::MAX,
+                    12,
+                );
+                let summary = ViewportSummary::from_metrics(
+                    chunk.meta.schema,
+                    1,
+                    chunk.meta.x_origin_i64,
+                    chunk.meta.y_origin_i64,
+                    chunk.meta.y_scale_i64,
+                    width,
+                    height,
+                    true,
+                    &metrics,
+                );
+                let json = encode_pgvp_json(&summary)?;
+                let bin = encode_pgvp_binary(&summary)?;
+                assert!(json.len() <= MAX_VIEWPORT_SUMMARY_BYTES);
+                assert!(bin.len() <= MAX_VIEWPORT_SUMMARY_BYTES);
+                summary_json_bytes = json.len();
+                summary_pgvp_binary_bytes = bin.len();
+            }
+
             let out = serde_json::json!({
                 "adapter": engine.adapter_name,
                 "backend": engine.backend,
+                "schema": chunk.meta.schema.as_str(),
                 "rows": rows,
                 "width_px": width,
                 "height_px": height,
                 "iters": iters,
                 "wall_median_ms": wall_med,
                 "gpu_compute_median_ms": gpu_med,
+                "gpu_hist_wall_ms": gpu_hist_wall_ms,
+                "gpu_quantile_wall_ms": gpu_quantile_wall_ms,
+                "summary_json_bytes": summary_json_bytes,
+                "summary_pgvp_binary_bytes": summary_pgvp_binary_bytes,
                 "ssim": ssim,
             });
             println!("{}", serde_json::to_string_pretty(&out)?);

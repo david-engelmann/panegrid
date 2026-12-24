@@ -4,11 +4,25 @@
 
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
+use std::net::TcpListener as StdTcpListener;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
 
+use futures_util::{SinkExt, StreamExt};
 use panegrid_protocol::{MAX_VIEWPORT_SUMMARY_BYTES, PGVP_MAGIC, decode_pgvp_binary};
 use serde_json::{Value, json};
+use tokio_tungstenite::connect_async;
+use tokio_tungstenite::tungstenite::Message;
+
+struct ChildGuard(Child);
+
+impl Drop for ChildGuard {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
 
 const BIN: &str = env!("CARGO_BIN_EXE_panegrid");
 const PNG_MAGIC: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
@@ -241,4 +255,87 @@ fn cli_render_all_modes_png() {
         );
         assert_eq!(&bytes[..8], PNG_MAGIC, "invalid PNG header for mode {mode}");
     }
+}
+
+#[test]
+fn cli_ws_live_mcp_roundtrip() {
+    let listener = StdTcpListener::bind("127.0.0.1:0").expect("bind ephemeral port");
+    let addr = listener.local_addr().expect("local addr");
+    drop(listener);
+    let bind = addr.to_string();
+
+    let child = Command::new(BIN)
+        .args([
+            "ws",
+            "--bind",
+            &bind,
+            "--schema",
+            "chronicle.twin_path.v1",
+            "--rows",
+            "256",
+        ])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn panegrid ws");
+    let _guard = ChildGuard(child);
+
+    let url = format!("ws://{bind}");
+    let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+    rt.block_on(async move {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut ws = loop {
+            match connect_async(&url).await {
+                Ok((stream, _)) => break stream,
+                Err(_) if Instant::now() < deadline => {
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                }
+                Err(e) => panic!("failed to connect to panegrid ws at {url}: {e}"),
+            }
+        };
+
+        let first = ws
+            .next()
+            .await
+            .expect("initial ws frame")
+            .expect("ws frame ok");
+        let Message::Text(init_txt) = first else {
+            panic!("expected initial text frame");
+        };
+        assert!(init_txt.len() <= MAX_VIEWPORT_SUMMARY_BYTES);
+        let init_val: Value = serde_json::from_str(&init_txt).expect("parse init json");
+        assert_eq!(init_val["visible_rows"], 256);
+
+        let req = json!({
+            "jsonrpc": "2.0",
+            "id": 7,
+            "method": "tools/call",
+            "params": {
+                "name": "apply_cross_filter",
+                "arguments": { "category_mask": 1 }
+            }
+        });
+        ws.send(Message::Text(req.to_string().into()))
+            .await
+            .expect("send ws request");
+
+        let reply = ws
+            .next()
+            .await
+            .expect("ws reply frame")
+            .expect("ws reply ok");
+        let Message::Text(reply_txt) = reply else {
+            panic!("expected text reply frame");
+        };
+        let reply_val: Value = serde_json::from_str(&reply_txt).expect("parse reply json");
+        assert_eq!(reply_val["id"], 7);
+        let text = reply_val["result"]["content"][0]["text"]
+            .as_str()
+            .expect("reply summary text");
+        assert!(text.len() <= MAX_VIEWPORT_SUMMARY_BYTES);
+        let filtered: Value = serde_json::from_str(text).expect("parse filtered summary");
+        assert_eq!(filtered["visible_rows"], 64);
+
+        let _ = ws.close(None).await;
+    });
 }
