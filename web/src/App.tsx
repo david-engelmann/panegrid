@@ -574,7 +574,7 @@ export const App: React.FC = () => {
 
           <div>
             <div className="card-header">
-              <h2 className="card-title">Live Local `panegrid ws` Stream</h2>
+              <h2 className="card-title">Live Local <code>panegrid ws</code> Stream</h2>
               <span className={`badge ${wsStatus === "connected" ? "ok" : wsStatus === "error" ? "warn" : ""}`}>
                 {wsStatus}
               </span>
