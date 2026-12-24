@@ -291,6 +291,120 @@ body {
   border: 1px solid rgba(255, 86, 94, 0.25);
 }
 
+.witness-btn {
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.witness-btn:hover {
+  background: rgba(255, 86, 94, 0.18);
+  border-color: rgba(255, 86, 94, 0.65);
+}
+
+.row-preset-group {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.agent-ws-card {
+  margin-top: 16px;
+}
+
+.agent-ws-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 16px;
+}
+
+@media (max-width: 960px) {
+  .agent-ws-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.agent-log {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: #060911;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 10px;
+  min-height: 82px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.72rem;
+}
+
+.agent-log-empty {
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.agent-log-row {
+  display: grid;
+  grid-template-columns: 24px 210px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: baseline;
+}
+
+@media (max-width: 720px) {
+  .agent-log-row {
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+  }
+  .agent-method {
+    grid-column: 2 / 4;
+  }
+}
+
+.agent-step {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.agent-method {
+  color: #e6edf7;
+}
+
+.agent-detail {
+  color: var(--muted);
+}
+
+.ws-row {
+  display: flex;
+  gap: 8px;
+}
+
+.ws-input {
+  flex: 1;
+  min-width: 0;
+  background: #060911;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.76rem;
+}
+
+.ws-preview {
+  margin: 8px 0 0;
+  background: #060911;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.68rem;
+  color: #b7d3f8;
+  max-height: 64px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .microscope-card {
   margin-top: 16px;
 }
