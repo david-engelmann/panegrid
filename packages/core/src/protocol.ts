@@ -110,6 +110,181 @@ const TAG_TO_OUTLIER: Record<number, OutlierKind> = {
   5: "Last",
 };
 
+const SCHEMA_TO_TAG: Record<SchemaTag, number> = {
+  "generic.ts.v1": 0,
+  "chronicle.twin_path.v1": 1,
+  "proofmark.roofline_cert.v1": 2,
+  "trammel.step_trace.v1": 3,
+  "backsplice.causal_dag.v1": 4,
+};
+
+const OUTLIER_TO_TAG: Record<OutlierKind, number> = {
+  GlobalMin: 0,
+  GlobalMax: 1,
+  SpikeUp: 2,
+  SpikeDown: 3,
+  First: 4,
+  Last: 5,
+};
+
+function encodePgvpBinaryUnchecked(summary: ViewportSummary): Uint8Array {
+  const encoder = new TextEncoder();
+  const binCount = Math.min(255, summary.hist.bins.length);
+  const outlierCount = Math.min(255, summary.outliers.length);
+  const deltaCount = Math.min(255, summary.deltas.length);
+
+  const deltaBytesList: Uint8Array[] = [];
+  let deltasByteLen = 0;
+  for (let i = 0; i < deltaCount; i++) {
+    const d = summary.deltas[i]!;
+    const dimBytes = encoder.encode(d.dimension).subarray(0, 255);
+    deltaBytesList.push(dimBytes);
+    deltasByteLen += 1 + dimBytes.length + 8 + 4 + 4;
+  }
+
+  // Fixed header: 4+1+1+2 + 8*8 + 4+4+2+4+8 + 9*8 + 8+8+8 + 4 + 16 = 210 bytes
+  const payloadLen =
+    210 + binCount * 2 + outlierCount * 28 + deltasByteLen;
+  const out = new Uint8Array(payloadLen + 4);
+  const view = new DataView(out.buffer, out.byteOffset, out.byteLength);
+
+  let pos = 0;
+  for (let i = 0; i < 4; i++) out[pos++] = PGVP_MAGIC[i]!;
+  out[pos++] = PGVP_VERSION;
+  out[pos++] = SCHEMA_TO_TAG[summary.schema] ?? 0;
+
+  let flags = 0;
+  if (summary.quantiles_exact) flags |= 1;
+  if (summary.outliers_truncated) flags |= 2;
+  if (summary.deltas_truncated) flags |= 4;
+  view.setUint16(pos, flags, true);
+  pos += 2;
+
+  const u64 = (v: bigint) => {
+    view.setBigUint64(pos, BigInt.asUintN(64, v), true);
+    pos += 8;
+  };
+  const i64 = (v: bigint) => {
+    view.setBigInt64(pos, BigInt.asIntN(64, v), true);
+    pos += 8;
+  };
+  const u32 = (v: number) => {
+    view.setUint32(pos, v >>> 0, true);
+    pos += 4;
+  };
+  const f32 = (v: number) => {
+    view.setFloat32(pos, v, true);
+    pos += 4;
+  };
+
+  u64(summary.seq_id);
+  u64(summary.total_rows);
+  u64(summary.visible_rows);
+  i64(summary.x_origin);
+  i64(summary.y_origin);
+  i64(summary.x_min_ns);
+  i64(summary.x_max_ns);
+  i64(summary.y_scale);
+  u32(summary.width_px);
+  u32(summary.height_px);
+  view.setUint16(pos, summary.selectivity_bps & 0xffff, true);
+  pos += 2;
+  const emdScaled = Math.round(Math.max(0, Math.min(1, summary.wasserstein1)) * 1_000_000);
+  u32(emdScaled);
+  view.setFloat64(pos, summary.mean_f64, true);
+  pos += 8;
+
+  i64(summary.q.min_i64);
+  i64(summary.q.p01_i64);
+  i64(summary.q.p05_i64);
+  i64(summary.q.p25_i64);
+  i64(summary.q.p50_i64);
+  i64(summary.q.p75_i64);
+  i64(summary.q.p95_i64);
+  i64(summary.q.p99_i64);
+  i64(summary.q.max_i64);
+
+  i64(summary.hist.min);
+  i64(summary.hist.max);
+  u64(summary.hist.total);
+  out[pos++] = binCount;
+  out[pos++] = outlierCount;
+  out[pos++] = deltaCount;
+  out[pos++] = 0;
+
+  const hex = summary.digest_hex;
+  for (let i = 0; i < 16; i++) {
+    const pair = i * 2 + 1 < hex.length ? hex.slice(i * 2, i * 2 + 2) : "00";
+    const parsed = Number.parseInt(pair, 16);
+    out[pos++] = Number.isNaN(parsed) ? 0 : parsed & 0xff;
+  }
+
+  for (let i = 0; i < binCount; i++) {
+    view.setUint16(pos, (summary.hist.bins[i] ?? 0) & 0xffff, true);
+    pos += 2;
+  }
+
+  for (let i = 0; i < outlierCount; i++) {
+    const w = summary.outliers[i]!;
+    u32(w.row_idx);
+    u32(w.pixel_col);
+    out[pos++] = OUTLIER_TO_TAG[w.kind] ?? 2;
+    out[pos++] = 0;
+    out[pos++] = 0;
+    out[pos++] = 0;
+    i64(w.ts_ns);
+    i64(w.value_i64);
+  }
+
+  for (let i = 0; i < deltaCount; i++) {
+    const d = summary.deltas[i]!;
+    const dimBytes = deltaBytesList[i]!;
+    out[pos++] = dimBytes.length;
+    out.set(dimBytes, pos);
+    pos += dimBytes.length;
+    u64(d.rows_removed);
+    f32(d.selectivity_delta);
+    f32(d.wasserstein_delta);
+  }
+
+  const trailer = crc32(out.subarray(0, pos));
+  view.setUint32(pos, trailer, true);
+  return out;
+}
+
+/**
+ * Encodes a `ViewportSummary` into canonical `PGVP` v1 binary wire format with
+ * CRC32 trailer, enforcing the hard `<= 4096` byte budget by truncating outliers
+ * and deltas with truncation flags set if needed.
+ */
+export function encodePgvpBinary(summary: ViewportSummary): Uint8Array {
+  const bounded: ViewportSummary = {
+    ...summary,
+    hist: { ...summary.hist, bins: summary.hist.bins.slice(0, 64) },
+    outliers: summary.outliers.slice(),
+    deltas: summary.deltas.slice(),
+  };
+
+  let bytes = encodePgvpBinaryUnchecked(bounded);
+  while (bytes.length > MAX_VIEWPORT_SUMMARY_BYTES) {
+    if (bounded.outliers.length > 0 && bounded.outliers.length >= bounded.deltas.length) {
+      bounded.outliers.pop();
+      bounded.outliers_truncated = true;
+    } else if (bounded.deltas.length > 0) {
+      bounded.deltas.pop();
+      bounded.deltas_truncated = true;
+    } else {
+      break;
+    }
+    bytes = encodePgvpBinaryUnchecked(bounded);
+  }
+
+  if (bytes.length > MAX_VIEWPORT_SUMMARY_BYTES) {
+    throw new RangeError(`PGVP frame exceeds 4096 bytes even after truncation: ${bytes.length}`);
+  }
+  return bytes;
+}
+
 export function decodePgvpBinary(bytes: Uint8Array): ViewportSummary {
   if (bytes.length > MAX_VIEWPORT_SUMMARY_BYTES) {
     throw new RangeError(`PGVP frame exceeds 4096 bytes: ${bytes.length}`);
