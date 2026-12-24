@@ -75,10 +75,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "${GITHUB_REF_NAME}" \
+            --repo "${GITHUB_REPOSITORY}" \
             --verify-tag \
             --generate-notes \
             artifacts/*.tar.gz artifacts/wheels/* || \
           gh release upload "${GITHUB_REF_NAME}" \
+            --repo "${GITHUB_REPOSITORY}" \
             --clobber \
             artifacts/*.tar.gz artifacts/wheels/*
 
