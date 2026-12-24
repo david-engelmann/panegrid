@@ -14,7 +14,7 @@ from panegrid.schemas import (
     trammel_step_trace_schema,
 )
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "Engine",

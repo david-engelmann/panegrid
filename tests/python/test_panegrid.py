@@ -92,4 +92,4 @@ def test_mcp_roundtrip_and_headless_png(tmp_path: Path) -> None:
     wall_ms, _gpu_ms = engine.render_png(str(out_png), width_px=320, height_px=180)
     assert wall_ms >= 0.0
     assert out_png.exists() and out_png.stat().st_size > 100
-    assert panegrid.__version__ == "0.1.0"
+    assert panegrid.__version__ == "0.2.0"

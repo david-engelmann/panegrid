@@ -1,6 +1,6 @@
 {
   "name": "@panegrid/core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Epoch-rebased double-word math, canonical cross-repo Arrow schema contracts, WGSL shaders, and <= 4 KiB PGVP codec for panegrid",
   "license": "Apache-2.0",
   "type": "module",

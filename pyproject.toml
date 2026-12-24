@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "panegrid"
-version = "0.1.0"
+version = "0.2.0"
 description = "120 FPS single-nanosecond Apache Arrow + portable WGSL visual query engine and <= 4 KiB algebraic agent viewport protocol"
 readme = "README.md"
 license = "Apache-2.0"

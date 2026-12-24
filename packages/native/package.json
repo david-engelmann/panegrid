@@ -1,6 +1,6 @@
 {
   "name": "@panegrid/native",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "React Native 0.81+ Dawn (react-native-webgpu) + zero-copy C++ JSI / Skia Graphite bridge for panegrid",
   "license": "Apache-2.0",
   "type": "module",

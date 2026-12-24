@@ -5,6 +5,27 @@ All notable changes to `panegrid` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-24
+
+### Added
+- **`@panegrid/core`**:
+  - Exported canonical portable WGSL 1.0 shader library (`PANEGRID_WGSL_DW_COMMON`, `PANEGRID_WGSL_CROSS_FILTER`, `PANEGRID_WGSL_M4_SORTED`, `PANEGRID_WGSL_VIEWPORT_HIST`, `PANEGRID_WGSL_RENDER_M4`) in `shaders.ts` mirroring `crates/panegrid-gpu/src/shaders/` bit-for-bit.
+  - Added CRC32-verified binary `PGVP` v1 encoder (`encodePgvpBinary` and `encodeDigestToPgvpBinary`) matching Rust `panegrid-protocol` wire layout byte-for-byte with hard `<= 4096` byte budget enforcement.
+  - Added `buildDigestFromGpuReadback()` for producing `<= 4 KiB` summaries directly from WebGPU compute readbacks.
+  - Optimized `computeM4AndDigest()` with binary-search windowing on sorted chunks and zero-`BigInt` typed-array sorting for exact `< 2^53` integer ranges.
+- **`@panegrid/react`**:
+  - Wired all 4 portable WGSL compute and render passes (`cross_filter` -> `m4_sorted` -> `viewport_hist` -> `render_m4`) directly inside Browser WebGPU with persistent GPU-resident buffers and safe async staging readback (`unpackM4StorageArray`).
+  - Added cursor-centered mouse-wheel zoom, `Shift`+drag pan, double-click reset, hover crosshair with exact 64-bit nanosecond HUD tooltip, flash-spike highlighting, and `highlightCol` marker prop.
+- **`web/` Interactive Demo**:
+  - Added `16K`, `65K`, `262K`, and `1M` row scale presets.
+  - Made Top M4 Outlier Witnesses hoverable (column highlight) and clickable (instant zoom to spike).
+  - Added interactive 4-step **Play Agent MCP Loop** panel demonstrating zero-screenshot shared-viewport inspection (`inspect_schema`, `get_viewport_summary`, `list_outlier_witnesses`, `set_viewport`).
+  - Added live local **`panegrid ws`** WebSocket connector (`ws://127.0.0.1:8787`) displaying real Rust frame byte counts and roundtrip latency.
+  - Added binary `.pgvp` byte count badge and **Download .pgvp** export button.
+- **`panegrid` CLI & Tests**:
+  - Extended `panegrid bench` with `--schema`, GPU 64-bin histogram timing (`gpu_hist_wall_ms`), GPU 8-pass exact radix-256 quantile timing (`gpu_quantile_wall_ms`), and verified JSON/binary `PGVP` byte counts.
+  - Added `cli_ws_live_mcp_roundtrip` end-to-end WebSocket integration test.
+
 ## [0.1.0] - 2026-12-22
 
 ### Added

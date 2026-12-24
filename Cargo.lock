@@ -1240,7 +1240,7 @@ dependencies = [
 
 [[package]]
 name = "panegrid"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "futures-util",
@@ -1254,7 +1254,7 @@ dependencies = [
 
 [[package]]
 name = "panegrid-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "arrow-array",
  "arrow-buffer",
@@ -1267,7 +1267,7 @@ dependencies = [
 
 [[package]]
 name = "panegrid-ffi"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "panegrid-core",
  "panegrid-protocol",
@@ -1275,7 +1275,7 @@ dependencies = [
 
 [[package]]
 name = "panegrid-gpu"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bytemuck",
  "panegrid-core",
@@ -1288,7 +1288,7 @@ dependencies = [
 
 [[package]]
 name = "panegrid-protocol"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "crc32fast",
  "panegrid-core",
@@ -1300,7 +1300,7 @@ dependencies = [
 
 [[package]]
 name = "panegrid-py"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "arrow-array",
  "arrow-schema",
@@ -1314,7 +1314,7 @@ dependencies = [
 
 [[package]]
 name = "panegrid-wasm"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "panegrid-core",
  "panegrid-protocol",

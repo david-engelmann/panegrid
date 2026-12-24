@@ -11,7 +11,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "Apache-2.0"
 authors = ["David Engelmann"]
@@ -20,9 +20,9 @@ homepage = "https://david-engelmann.github.io/panegrid/"
 rust-version = "1.88"
 
 [workspace.dependencies]
-panegrid-core = { version = "0.1.0", path = "crates/panegrid-core" }
-panegrid-protocol = { version = "0.1.0", path = "crates/panegrid-protocol" }
-panegrid-gpu = { version = "0.1.0", path = "crates/panegrid-gpu" }
+panegrid-core = { version = "0.2.0", path = "crates/panegrid-core" }
+panegrid-protocol = { version = "0.2.0", path = "crates/panegrid-protocol" }
+panegrid-gpu = { version = "0.2.0", path = "crates/panegrid-gpu" }
 
 arrow-array = "60.2"
 arrow-buffer = "60.2"

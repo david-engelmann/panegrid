@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/david-engelmann/panegrid/actions/workflows/ci.yml/badge.svg)](https://github.com/david-engelmann/panegrid/actions/workflows/ci.yml)
 [![Demo](https://img.shields.io/badge/demo-GitHub%20Pages-0ea5e9.svg)](https://david-engelmann.github.io/panegrid/)
-[![Release](https://img.shields.io/github/v/release/david-engelmann/panegrid)](https://github.com/david-engelmann/panegrid/releases/tag/v0.1.0)
+[![Release](https://img.shields.io/github/v/release/david-engelmann/panegrid)](https://github.com/david-engelmann/panegrid/releases/tag/v0.2.0)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-edition%202024-orange.svg)](Cargo.toml)
 
@@ -113,19 +113,19 @@ scheduler.submitFrame(); // skips when backgrounded; calls context.present() exp
 Command:
 
 ```bash
-cargo run --release -p panegrid -- bench --rows <N> --width 1280 --height 720 --iters 9
+cargo run --release -p panegrid -- bench --rows <N> --width 1280 --height 720 --iters 5
 ```
 
 Hardware: **Apple M3 Max, 16-core CPU, 128 GiB unified memory, Metal backend (`wgpu 30.0.2`, macOS, `TIMESTAMP_QUERY` enabled)**.
 
-| Dataset Size | GPU Compute Median (`cross_filter` + `m4_sorted`) | End-to-End Submit-to-Poll Wall Median | Headless SSIM vs CPU Oracle | Flash-Spike Preserved |
-| ---: | ---: | ---: | ---: | :---: |
-| 65,536 rows (`chronicle.twin_path.v1`, 1280&times;480) | **0.012 ms** | 13.28 ms (cold render) | 0.999685 | Yes |
-| 1,000,000 rows (1280&times;720) | **0.807 ms** | 4.76 ms | 0.999696 | Yes |
-| 10,000,000 rows (1280&times;720) | **2.436 ms** | 6.08 ms | 0.999696 | Yes |
+| Dataset Size | GPU Compute Median (`cross_filter` + `m4_sorted`) | Wall Median | GPU 64-Bin Hist | GPU 8-Pass Radix Quantiles | SSIM vs CPU | Summary Size (JSON / PGVP) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 65,536 rows (`chronicle.twin_path.v1`, 1280&times;480) | **0.012 ms** | 13.28 ms (cold) | &mdash; | &mdash; | 0.999685 | 2,110 B / &mdash; |
+| 1,000,000 rows (`generic.ts.v1`, 1280&times;720) | **0.171 ms** | 3.70 ms | 0.462 ms | 4.415 ms | 0.999696 | 2,170 B / **678 B** |
+| 10,000,000 rows (`generic.ts.v1`, 1280&times;720) | **2.384 ms** | 4.86 ms | 1.198 ms | 19.959 ms | 0.999696 | &le; 4,096 B cap |
 
 - Note: NVIDIA CUDA / H100 / A10 measurements are **not applicable / pending Databricks validation** (no NVIDIA GPU is attached to this workstation). Because all `panegrid` kernels are pure portable WGSL 1.0, no CUDA/Triton path is required locally.
-- The 65,536-row `chronicle.twin_path.v1` `PGVP` JSON summary emitted by `panegrid summary` measured **2,110 bytes** (51.5% of the hard 4,096-byte budget; `PGVP` enforces the same 4,096-byte cap regardless of row count).
+- The 65,536-row `chronicle.twin_path.v1` row above reflects our `v0.1.0` cold-render measurement; the 1M and 10M rows were measured with `panegrid bench --rows <N> --width 1280 --height 720 --iters 5` on `v0.2.0` (10M summary byte count omitted because the CLI bench skips CPU reference summary encoding above 1M rows; `PGVP` enforces the same 4,096-byte cap regardless of row count).
 
 ## Feature &amp; Status Matrix
 
@@ -133,12 +133,12 @@ Hardware: **Apple M3 Max, 16-core CPU, 128 GiB unified memory, Metal backend (`w
 | :--- | :---: | :--- |
 | Zero-JSON Arrow 60.2 IPC &amp; 4 cross-repo schemas | Implemented &amp; Tested | `chronicle.twin_path.v1`, `proofmark.roofline_cert.v1`, `trammel.step_trace.v1`, `backsplice.causal_dag.v1`, `generic.ts.v1` |
 | Epoch-rebased double-word `(hi_i32, lo_u32)` WGSL algebra | Implemented &amp; Tested | Bit-identical parity across Rust, WGSL Metal, and TS `BigInt` |
-| Coalesced WGSL cross-filter &amp; sorted/unsorted M4 decimation | Implemented &amp; Tested | Sub-4ms (`2.436 ms`) on 10M rows on Apple M3 Max Metal |
+| Coalesced WGSL cross-filter &amp; sorted/unsorted M4 decimation | Implemented &amp; Tested | Sub-4ms (`2.384 ms`) on 10M rows on Apple M3 Max Metal |
 | 2D L3 liquidity heatmap &amp; causal DAG/flamechart renderer | Implemented &amp; Tested | Pure WGSL compute + render pipelines |
 | `HeadlessTextureSurface` (`Rgba8UnormSrgb`, `Rgba16Float`, blue-noise dither) | Implemented &amp; Tested | `SSIM = 0.999696` (&ge; 0.995 required), PNG export |
 | Bounded &le; 4 KiB `PGVP` v1 codec + MCP stdio + WebSocket | Implemented &amp; Tested | CRC32 + SHA-256 prefix + 8-pass exact GPU radix-256 quantiles |
 | Python `PyO3 0.30.1` + `pyo3-arrow 0.21.0` `PyCapsule` extension | Implemented &amp; Tested | Zero-copy `__arrow_c_stream__` ingress from `pyarrow.Table` |
-| `@panegrid/core` &amp; `@panegrid/react` + `web/` demo | Implemented &amp; Tested | WebGPU canvas with explicit Canvas2D preview when adapter unavailable |
+| `@panegrid/core` &amp; `@panegrid/react` + `web/` demo | Implemented &amp; Tested | Full Browser WebGPU compute-&gt;render pipeline (`cross_filter`, `m4_sorted`, `viewport_hist`, `render_m4`), binary `PGVP` encoder/decoder, wheel-zoom, Shift+drag pan, exact nanosecond crosshair HUD, clickable outlier witnesses, 4-step Agent MCP Loop, live `panegrid ws` connector, and explicit Canvas2D preview when adapter unavailable |
 | `@panegrid/native` (`react-native-webgpu` + C++ JSI / `panegrid-ffi`) | Implemented (contract tests) | Device-level iOS/Android Dawn &amp; Skia Graphite `importDevice` pending mobile SDK build (`@shopify/react-native-skia` v3 not yet on npm; see [DEVIATIONS.md](docs/DEVIATIONS.md)) |
 | CUDA / H100 / A10 GPU validation | Pending Databricks validation | Not yet executed on NVIDIA hardware |
 
